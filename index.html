@@ -264,11 +264,15 @@ function joinRoom() {
   peers.clear(); renderPeers();
   isHost = false;
   setLive(false);
+  setStatus('Connecting to the server…');
 
   // Try to become the room's meeting point; if someone already is, join as a member.
   let p = new Peer(hostId());
   peer = p;
-  p.on('open', () => { isHost = true; setLive(true); });
+  p.on('open', () => {
+    isHost = true; setLive(true);
+    setStatus(`You're in room ${code}. Nobody else is here yet — on the other device, join code ${code} (or scan the QR).`);
+  });
   p.on('connection', setupConn);
   p.on('error', err => {
     if (code !== myCode || peer !== p) return;
@@ -277,32 +281,45 @@ function joinRoom() {
       const rand = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
       const m = new Peer(`${hostId()}-${rand}`);
       peer = m;
-      m.on('open', () => { setLive(true); setupConn(m.connect(hostId(), { reliable: true })); });
+      m.on('open', () => {
+        setLive(true);
+        setStatus(`Found room ${code} — connecting to the other device…`);
+        setupConn(m.connect(hostId(), { reliable: true }));
+      });
       m.on('connection', setupConn);
       m.on('error', e => {
         if (peer !== m) return;
         if (e.type === 'peer-unavailable') {
           // meeting point is gone: try to take over (or find whoever did)
           if (!peers.has(hostId())) setTimeout(() => peer === m && joinRoom(), 300 + Math.random() * 1200);
-        } else { console.warn(e); netError(e); }
+        } else { console.warn(e); setStatus(`Problem: ${e.type}`); netError(e); }
       });
       m.on('disconnected', () => { if (peer === m && !m.destroyed) m.reconnect(); });
-    } else { console.warn(err); netError(err); }
+    } else { console.warn(err); setStatus(`Problem: ${err.type}`); netError(err); }
   });
   p.on('disconnected', () => { if (peer === p && !p.destroyed) p.reconnect(); });
 }
 
 function netError(e) {
   setLive(false);
-  if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
-    toast('Connection problem — retrying…');
-    setTimeout(() => code && joinRoom(), 3000);
+  if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(e.type)) {
+    setStatus(e.type === 'browser-incompatible'
+      ? 'This browser does not support direct connections. Use Safari or Chrome.'
+      : `Can't reach the connection server (${e.type}). Check the internet connection — retrying…`);
+    if (e.type !== 'browser-incompatible') setTimeout(() => code && joinRoom(), 3000);
   }
 }
 function setLive(on) { $('#live').classList.toggle('on', on); }
+function setStatus(msg) { $('#waiting').textContent = msg; }
 
 function setupConn(conn) {
+  // If the direct link can't be made (networks blocking it), say so instead of waiting forever.
+  const timer = setTimeout(() => {
+    if (!conn.open) setStatus("Found the other device but couldn't connect directly. Your networks may be blocking it — try putting both on the same Wi-Fi, or switch the phone between Wi-Fi and mobile data.");
+  }, 15000);
+  conn.on('iceStateChanged', s => { if (s === 'failed') { clearTimeout(timer); setStatus("Couldn't connect to the other device — the networks are blocking direct connections. Try the same Wi-Fi."); } });
   conn.on('open', () => {
+    clearTimeout(timer);
     peers.set(conn.peer, { conn, name: peers.get(conn.peer)?.name || '…' });
     conn.send({ t: 'hello', name: myName() });
     renderPeers();
@@ -313,6 +330,7 @@ function setupConn(conn) {
     if (was && was.conn === conn) peers.delete(conn.peer);
     renderPeers();
     if (isHost) broadcastMembers();
+    if (isHost && !peers.size) setStatus(`You're in room ${code}. Nobody else is here yet — on the other device, join code ${code} (or scan the QR).`);
     if (!isHost && conn.peer === hostId() && peer && !peer.destroyed) {
       setTimeout(() => code && joinRoom(), 300 + Math.random() * 1200); // meeting point left: someone takes over
     }
