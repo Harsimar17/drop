@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Drop — send photos &amp; videos device to device</title>
+<style>
+  :root {
+    --bg: #f4f5f8; --card: #fff; --text: #16181d; --muted: #6b7180; --line: #e3e5eb;
+    --accent: #2f6bff; --accent-soft: #e8efff; --danger: #e5484d; --ok: #1f9d55; --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #181b21; --text: #eceef2; --muted: #9298a6; --line: #2a2e37;
+            --accent: #5b8cff; --accent-soft: #1d2640; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 18px 16px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; } h1 span { color: var(--accent); }
+  .me { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .me input { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 10px; font: inherit; width: 150px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+  .dot.on { background: var(--ok); }
+  .btn { appearance: none; border: 0; border-radius: 10px; padding: 11px 18px; font: 600 15px/1 inherit; font-family: inherit;
+         cursor: pointer; background: var(--accent); color: #fff; text-decoration: none; display: inline-block; }
+  .btn.ghost { background: var(--accent-soft); color: var(--accent); }
+  .btn.small { padding: 7px 11px; font-size: 13px; border-radius: 8px; }
+  .btn.link { background: none; color: var(--muted); padding: 6px; font-weight: 500; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+
+  /* landing */
+  .landing { max-width: 420px; margin: 40px auto; padding: 28px 22px; text-align: center; display: grid; gap: 14px; }
+  .landing h2 { margin: 0; font-size: 24px; } .landing p { margin: 0; color: var(--muted); }
+  .or { color: var(--muted); font-size: 13px; }
+  .joinrow { display: flex; gap: 8px; }
+  .joinrow input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 10px;
+                   padding: 11px; font: 600 18px inherit; font-family: inherit; text-transform: uppercase; letter-spacing: .15em; text-align: center; }
+
+  /* room */
+  .top { display: grid; gap: 14px; margin-bottom: 18px; }
+  @media (min-width: 760px) { .top { grid-template-columns: 1fr 240px; } }
+  .drop { border: 2px dashed var(--line); border-radius: var(--radius); background: var(--card); padding: 24px 16px; text-align: center; transition: .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop p { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 16px; }
+  .chip { border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 999px; padding: 8px 14px;
+          font: 600 14px inherit; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip .dot { background: var(--ok); }
+  .waiting { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .share { padding: 16px; text-align: center; }
+  .share .code { font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .15em; color: var(--accent); }
+  .share #qrbox svg { width: 150px; height: 150px; background: #fff; padding: 6px; border-radius: 8px; margin: 8px 0; }
+  .share .row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+
+  .queue { display: grid; gap: 8px; margin-bottom: 18px; }
+  .qitem { padding: 10px 12px; font-size: 13px; }
+  .qitem .row { display: flex; justify-content: space-between; gap: 10px; }
+  .qitem .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 7px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .qitem.done .bar i { background: var(--ok); } .qitem.err .bar i { background: var(--danger); }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .toolbar h2 { font-size: 17px; margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .item { overflow: hidden; display: flex; flex-direction: column; }
+  .thumb { aspect-ratio: 1; background: var(--line); display: grid; place-items: center; cursor: pointer; position: relative; overflow: hidden; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .thumb .ext { font-weight: 700; color: var(--muted); font-size: 20px; }
+  .thumb .play { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 3px 7px; border-radius: 6px; }
+  .meta { padding: 8px 10px 4px; font-size: 12px; }
+  .meta .n { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta .s { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .btns { padding: 4px 6px 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 44px 10px; grid-column: 1 / -1; }
+
+  .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; z-index: 50; flex-direction: column;
+            align-items: center; justify-content: center; padding: 16px; gap: 12px; }
+  .viewer.open { display: flex; }
+  .viewer img, .viewer video { max-width: 100%; max-height: 75vh; border-radius: 8px; }
+  .viewer .close { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 14px; background: rgba(255,255,255,.15);
+                   color: #fff; border: 0; border-radius: 50%; width: 38px; height: 38px; font-size: 20px; cursor: pointer; }
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #16181d;
+           color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: .2s; pointer-events: none; z-index: 60; }
+  .toast.show { opacity: 1; }
+  .check { position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff;
+           background: rgba(0,0,0,.3); display: grid; place-items: center; color: #fff; font-size: 14px; cursor: pointer; z-index: 2; }
+  .item { position: relative; }
+  .item.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .item.sel .check { background: var(--accent); border-color: var(--accent); }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: grid; place-items: end center; z-index: 70; padding: 12px; }
+  @media (min-width: 600px) { .sheet { place-items: center; } }
+  .sheet .box { width: 100%; max-width: 400px; padding: 18px; display: grid; gap: 10px; }
+  .sheet h3 { margin: 0 0 4px; font-size: 17px; text-align: center; }
+  .opt { display: flex; gap: 12px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+         border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; width: 100%; }
+  .opt:hover { border-color: var(--accent); }
+  .opt b { display: block; font-size: 15px; } .opt small { color: var(--muted); font-size: 12px; }
+  .opt .ic { font-size: 24px; }
+  .note { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📲 <span>Drop</span></h1>
+    <div class="me"><span class="dot" id="live"></span>You: <input id="devname" maxlength="40" aria-label="Your name"></div>
+  </header>
+
+  <!-- Landing: create or join a room -->
+  <section class="card landing" id="landing">
+    <h2>Send any file, anywhere</h2>
+    <p>Device to device, over any network. Files go straight between devices — nothing is uploaded to a server.</p>
+    <button class="btn" id="create">Create a room</button>
+    <div class="or">or join one</div>
+    <form class="joinrow" id="joinform">
+      <input id="joincode" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <button class="btn ghost">Join</button>
+    </form>
+  </section>
+
+  <!-- Room -->
+  <section id="room" hidden>
+    <div class="top">
+      <div class="drop" id="drop">
+        <div class="lbl">Send to</div>
+        <div class="chips" id="chips"></div>
+        <div class="waiting" id="waiting">Waiting for others to join… share the code or QR →</div>
+        <button class="btn" id="pick">＋ Choose files</button>
+        <input type="file" id="file" multiple hidden>
+        <p>Photos, videos, documents — any file, any size. Or drag &amp; drop here.</p>
+      </div>
+      <div class="card share">
+        <div class="lbl">Room code</div>
+        <div class="code" id="code"></div>
+        <div id="qrbox"></div>
+        <div class="row">
+          <button class="btn small ghost" id="copy">Copy link</button>
+          <button class="btn small link" id="leave">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="queue" id="queue"></div>
+
+    <div class="toolbar">
+      <h2>Received <span id="count" style="color:var(--muted);font-weight:500"></span></h2>
+      <div class="tools">
+        <button class="btn small ghost" id="selall" disabled>Select all</button>
+        <button class="btn small ghost" id="savesel" hidden>Save selected</button>
+        <button class="btn small" id="saveall" disabled>⬇ Save all</button>
+      </div>
+    </div>
+    <div class="grid" id="grid"><div class="card empty">Files people send you will appear here.</div></div>
+    <p class="note">Keep this page open while sending or receiving. Received files stay here until you close the page.</p>
+  </section>
+</div>
+
+<div class="viewer" id="viewer">
+  <button class="close" id="vclose" aria-label="Close">✕</button>
+  <div id="vmedia"></div>
+  <div id="vbtns"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="card box">
+    <h3 id="sheettitle">Save files</h3>
+    <button class="opt" data-how="share" id="optshare"><span class="ic">📱</span><span><b>Save to Photos / Files</b>
+      <small>One tap saves them all (phone share sheet)</small></span></button>
+    <button class="opt" data-how="zip"><span class="ic">📦</span><span><b>Download as one ZIP</b>
+      <small>A single download with everything inside</small></span></button>
+    <button class="opt" data-how="each"><span class="ic">📄</span><span><b>Download one by one</b>
+      <small id="eachhint">Each file downloads separately, automatically</small></span></button>
+    <button class="btn link" data-how="cancel">Cancel</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isMobile = isIOS || /Android/i.test(navigator.userAgent);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB'
+  : b < 1073741824 ? (b / 1048576).toFixed(1) + ' MB' : (b / 1073741824).toFixed(2) + ' GB';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
+
+// ---------- name ----------
+function defaultName() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone'; if (isIOS) return 'iPad'; if (/Android/.test(ua)) return 'Android';
+  if (/Windows/.test(ua)) return 'Windows PC'; if (/Mac/.test(ua)) return 'Mac'; return 'Device';
+}
+const nameInput = $('#devname');
+nameInput.value = localStorage.getItem('dropname') || defaultName();
+const myName = () => nameInput.value;
+nameInput.onchange = () => {
+  nameInput.value = nameInput.value.trim() || defaultName();
+  localStorage.setItem('dropname', nameInput.value);
+  for (const p of peers.values()) if (p.conn.open) p.conn.send({ t: 'hello', name: myName() });
+};
+
+// ---------- rooms ----------
+// The first device in a room claims the id "drop-<CODE>" and acts as the meeting point.
+// Everyone connects to it, learns who else is there, then connects directly to each other.
+// Files always travel directly between the two devices (encrypted WebRTC).
+const PREFIX = 'lclDrop-';
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+let code = null, peer = null, isHost = false;
+const peers = new Map();       // peerId -> { conn, name }
+let sendTo = 'all';
+const hostId = () => PREFIX + code;
+
+$('#create').onclick = () => {
+  const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+  location.hash = c;
+};
+$('#joinform').onsubmit = e => {
+  e.preventDefault();
+  const c = $('#joincode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length >= 4) location.hash = c; else toast('Enter the room code');
+};
+$('#leave').onclick = () => { location.hash = ''; };
+$('#copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
+  catch { prompt('Copy this link:', location.href); }
+};
+window.addEventListener('hashchange', route);
+
+function route() {
+  const c = location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  leaveRoom();
+  if (!c) { $('#landing').hidden = false; $('#room').hidden = true; return; }
+  code = c;
+  $('#landing').hidden = true; $('#room').hidden = false;
+  $('#code').textContent = code;
+  try {
+    const qr = qrcode(0, 'M'); qr.addData(location.href); qr.make();
+    $('#qrbox').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  } catch { $('#qrbox').innerHTML = ''; }
+  joinRoom();
+}
+
+function leaveRoom() {
+  if (peer) { peer.destroy(); peer = null; }
+  peers.clear(); isHost = false; renderPeers();
+}
+
+function joinRoom() {
+  const myCode = code;
+  if (peer) peer.destroy();
+  peers.clear(); renderPeers();
+  isHost = false;
+  setLive(false);
+
+  // Try to become the room's meeting point; if someone already is, join as a member.
+  let p = new Peer(hostId());
+  peer = p;
+  p.on('open', () => { isHost = true; setLive(true); });
+  p.on('connection', setupConn);
+  p.on('error', err => {
+    if (code !== myCode || peer !== p) return;
+    if (err.type === 'unavailable-id') {
+      p.destroy();
+      const rand = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+      const m = new Peer(`${hostId()}-${rand}`);
+      peer = m;
+      m.on('open', () => { setLive(true); setupConn(m.connect(hostId(), { reliable: true })); });
+      m.on('connection', setupConn);
+      m.on('error', e => {
+        if (peer !== m) return;
+        if (e.type === 'peer-unavailable') {
+          // meeting point is gone: try to take over (or find whoever did)
+          if (!peers.has(hostId())) setTimeout(() => peer === m && joinRoom(), 300 + Math.random() * 1200);
+        } else { console.warn(e); netError(e); }
+      });
+      m.on('disconnected', () => { if (peer === m && !m.destroyed) m.reconnect(); });
+    } else { console.warn(err); netError(err); }
+  });
+  p.on('disconnected', () => { if (peer === p && !p.destroyed) p.reconnect(); });
+}
+
+function netError(e) {
+  setLive(false);
+  if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+    toast('Connection problem — retrying…');
+    setTimeout(() => code && joinRoom(), 3000);
+  }
+}
+function setLive(on) { $('#live').classList.toggle('on', on); }
+
+function setupConn(conn) {
+  conn.on('open', () => {
+    peers.set(conn.peer, { conn, name: peers.get(conn.peer)?.name || '…' });
+    conn.send({ t: 'hello', name: myName() });
+    renderPeers();
+  });
+  conn.on('data', d => onData(conn, d));
+  conn.on('close', () => {
+    const was = peers.get(conn.peer);
+    if (was && was.conn === conn) peers.delete(conn.peer);
+    renderPeers();
+    if (isHost) broadcastMembers();
+    if (!isHost && conn.peer === hostId() && peer && !peer.destroyed) {
+      setTimeout(() => code && joinRoom(), 300 + Math.random() * 1200); // meeting point left: someone takes over
+    }
+  });
+  conn.on('error', e => console.warn('conn error', e));
+}
+
+function broadcastMembers() {
+  const list = [{ id: peer.id, name: myName() }, ...[...peers].map(([id, p]) => ({ id, name: p.name }))];
+  for (const p of peers.values()) if (p.conn.open) p.conn.send({ t: 'members', list });
+}
+
+// ---------- receiving ----------
+const incoming = new Map(); // fid -> { meta, parts, got, el }
+const received = [];
+
+function onData(conn, d) {
+  if (!d || typeof d !== 'object') return;
+  const from = peers.get(conn.peer);
+  if (d.t === 'hello') {
+    if (from) from.name = String(d.name || 'Device').slice(0, 40);
+    renderPeers();
+    if (isHost) broadcastMembers();
+  } else if (d.t === 'members') {
+    for (const m of d.list) {
+      if (m.id === peer.id) continue;
+      if (peers.has(m.id)) { peers.get(m.id).name = m.name; continue; }
+      if (m.id !== hostId() && peer.id < m.id) setupConn(peer.connect(m.id, { reliable: true }));
+    }
+    renderPeers();
+  } else if (d.t === 'meta') {
+    const el = queueItem(`${d.name} ← ${from?.name || 'someone'}`);
+    incoming.set(d.fid, { meta: d, parts: [], got: 0, el, from: from?.name || 'Someone' });
+  } else if (d.t === 'chunk') {
+    const f = incoming.get(d.fid); if (!f) return;
+    f.parts.push(d.data); f.got += d.data.byteLength;
+    setProgress(f.el, f.got, f.meta.size);
+  } else if (d.t === 'end') {
+    const f = incoming.get(d.fid); if (!f) return;
+    incoming.delete(d.fid);
+    const blob = new Blob(f.parts, { type: f.meta.type || 'application/octet-stream' });
+    received.unshift({ id: d.fid, name: f.meta.name, size: blob.size, type: blob.type, from: f.from, blob, url: URL.createObjectURL(blob) });
+    doneItem(f.el, `✓ received (${fmtSize(blob.size)})`);
+    renderReceived();
+  }
+}
+
+// ---------- sending ----------
+const CHUNK = 64 * 1024;
+const sendQueue = [];
+let sending = false;
+
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = () => { enqueue([...$('#file').files]); $('#file').value = ''; };
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); if (code) drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); if (e === 'drop' || !ev.relatedTarget) drop.classList.remove('over'); }));
+document.addEventListener('drop', ev => { if (code && ev.dataTransfer?.files?.length) enqueue([...ev.dataTransfer.files]); });
+
+function enqueue(files) {
+  const targets = sendTo === 'all' ? [...peers.keys()] : [sendTo];
+  if (!targets.length) return toast('Nobody else is in the room yet — share the code first');
+  for (const file of files) for (const id of targets) {
+    const el = queueItem(`${file.name} → ${peers.get(id)?.name || 'device'}`);
+    sendQueue.push({ file, id, el });
+  }
+  pump();
+}
+
+async function pump() {
+  if (sending) return;
+  sending = true;
+  while (sendQueue.length) {
+    const job = sendQueue.shift();
+    try { await sendFile(job); } catch (e) { console.warn(e); failItem(job.el, 'failed — they left?'); }
+  }
+  sending = false;
+}
+
+async function sendFile({ file, id, el }) {
+  const p = peers.get(id);
+  if (!p || !p.conn.open) return failItem(el, 'not connected');
+  const conn = p.conn, fid = crypto.getRandomValues(new Uint32Array(2)).join('-');
+  conn.send({ t: 'meta', fid, name: file.name, size: file.size, type: file.type });
+  const started = Date.now();
+  for (let off = 0; off < file.size; off += CHUNK) {
+    if (!conn.open) throw new Error('closed');
+    // back-pressure: don't flood the connection's buffers
+    while (conn.open && ((conn.dataChannel?.bufferedAmount || 0) > 4 * 1048576 || (conn.bufferSize || 0) > 32)) await sleep(15);
+    const data = await file.slice(off, off + CHUNK).arrayBuffer();
+    conn.send({ t: 'chunk', fid, data });
+    setProgress(el, Math.min(off + CHUNK, file.size), file.size, started);
+  }
+  conn.send({ t: 'end', fid });
+  doneItem(el, `✓ sent (${fmtSize(file.size)})`);
+}
+
+// ---------- UI: people ----------
+function renderPeers() {
+  if (sendTo !== 'all' && !peers.has(sendTo)) sendTo = 'all';
+  const list = [...peers].filter(([, p]) => p.conn.open);
+  $('#waiting').hidden = list.length > 0;
+  $('#chips').innerHTML = !list.length ? '' :
+    `<button class="chip ${sendTo === 'all' ? 'on' : ''}" data-to="all">👥 Everyone (${list.length})</button>` +
+    list.map(([id, p]) => `<button class="chip ${sendTo === id ? 'on' : ''}" data-to="${esc(id)}"><span class="dot"></span>${esc(p.name)}</button>`).join('');
+}
+$('#chips').onclick = e => { const c = e.target.closest('.chip'); if (c) { sendTo = c.dataset.to; renderPeers(); } };
+
+// ---------- UI: progress ----------
+function queueItem(label) {
+  const el = document.createElement('div');
+  el.className = 'card qitem';
+  el.innerHTML = `<div class="row"><span class="name">${esc(label)}</span><span class="pct">waiting…</span></div><div class="bar"><i></i></div>`;
+  $('#queue').prepend(el);
+  return el;
+}
+function setProgress(el, done, total, started) {
+  const pct = total ? done / total * 100 : 100;
+  el.querySelector('.bar i').style.width = pct + '%';
+  const speed = started ? ` · ${fmtSize(done / Math.max(.2, (Date.now() - started) / 1000))}/s` : '';
+  el.querySelector('.pct').textContent = `${pct.toFixed(0)}%${speed}`;
+}
+function doneItem(el, msg) {
+  el.classList.add('done'); el.querySelector('.bar i').style.width = '100%'; el.querySelector('.pct').textContent = msg;
+  setTimeout(() => el.remove(), 5000);
+}
+function failItem(el, msg) { el.classList.add('err'); el.querySelector('.bar i').style.width = '100%'; el.querySelector('.pct').textContent = msg; }
+
+// ---------- UI: received files ----------
+const kind = f => f.type.startsWith('image/') && !/heic|heif/.test(f.type) ? 'image' : f.type.startsWith('video/') ? 'video' : 'other';
+
+const selected = new Set();
+function renderReceived() {
+  $('#count').textContent = received.length ? `(${received.length})` : '';
+  $('#saveall').disabled = $('#selall').disabled = !received.length;
+  $('#savesel').hidden = !selected.size;
+  $('#savesel').textContent = `Save selected (${selected.size})`;
+  $('#selall').textContent = received.length && selected.size === received.length ? 'Clear selection' : 'Select all';
+  if (!received.length) return;
+  $('#grid').innerHTML = received.map(f => {
+    const k = kind(f), ext = (f.name.split('.').pop() || 'file').toUpperCase().slice(0, 5);
+    const thumb = k === 'image' ? `<img src="${f.url}" alt="">`
+      : k === 'video' ? `<video preload="metadata" muted playsinline src="${f.url}#t=0.1"></video><span class="play">▶ video</span>`
+      : `<span class="ext">${esc(ext)}</span>`;
+    return `<div class="card item ${selected.has(f.id) ? 'sel' : ''}" data-id="${f.id}">
+      <div class="check" data-act="sel">${selected.has(f.id) ? '✓' : ''}</div>
+      <div class="thumb" data-act="open">${thumb}</div>
+      <div class="meta"><div class="n" title="${esc(f.name)}">${esc(f.name)}</div><div class="s">${fmtSize(f.size)} · from ${esc(f.from)}</div></div>
+      <div class="btns"><button class="btn small ghost" data-act="save">Save</button></div></div>`;
+  }).join('');
+}
+$('#grid').onclick = e => {
+  const act = e.target.closest('[data-act]')?.dataset.act, card = e.target.closest('.item');
+  const f = card && received.find(x => x.id === card.dataset.id); if (!f) return;
+  if (act === 'sel') { selected.has(f.id) ? selected.delete(f.id) : selected.add(f.id); renderReceived(); }
+  if (act === 'open') openViewer(f);
+  if (act === 'save') save([f]);
+};
+$('#saveall').onclick = () => save(received);
+$('#savesel').onclick = () => save(received.filter(f => selected.has(f.id)));
+$('#selall').onclick = () => {
+  if (selected.size === received.length) selected.clear(); else received.forEach(f => selected.add(f.id));
+  renderReceived();
+};
+
+const toFile = f => new File([f.blob], f.name, { type: f.type });
+const canShareFiles = files => { try { return !!(navigator.canShare && navigator.canShare({ files })); } catch { return false; } };
+
+// One file: save it straight away. Several: ask once how (share sheet / ZIP / one by one).
+async function save(list) {
+  if (!list.length) return;
+  if (list.length === 1) {
+    if (isMobile && canShareFiles([toFile(list[0])])) return share(list);
+    return download(list[0].url, list[0].name);
+  }
+  const shareOk = isMobile && canShareFiles(list.map(toFile));
+  $('#optshare').hidden = !shareOk;
+  $('#sheettitle').textContent = `Save ${list.length} files`;
+  $('#eachhint').textContent = isIOS ? 'iPhone asks to confirm each file' : 'Each file downloads separately, automatically';
+  $('#sheet').hidden = false;
+  $('#sheet').onclick = async e => {
+    const how = e.target.closest('[data-how]')?.dataset.how;
+    if (!how && e.target.id !== 'sheet') return;
+    $('#sheet').hidden = true;
+    if (how === 'share') share(list);
+    else if (how === 'zip') saveZip(list);
+    else if (how === 'each') saveEach(list);
+  };
+}
+
+async function share(list) {
+  try { await navigator.share({ files: list.map(toFile) }); }
+  catch (e) { if (e.name !== 'AbortError') { toast('Sharing failed — saving as ZIP instead'); saveZip(list); } }
+}
+async function saveZip(list) {
+  toast(`Zipping ${list.length} files…`);
+  const zip = await makeZip(list);
+  download(URL.createObjectURL(zip), `Drop-${new Date().toISOString().slice(0, 10)}.zip`);
+}
+async function saveEach(list) {
+  toast(`Downloading ${list.length} files…` + (isIOS ? '' : ' (allow multiple downloads if your browser asks)'));
+  for (const f of list) { download(f.url, f.name); await sleep(350); }
+}
+function download(url, name) {
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+// Minimal ZIP writer (no compression — photos/videos are already compressed).
+const CRC_TABLE = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
+async function makeZip(list) {
+  const parts = [], central = [], enc = new TextEncoder(), used = new Set();
+  const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  for (const f of list) {
+    let name = f.name, i = 1;
+    while (used.has(name.toLowerCase())) name = f.name.replace(/(\.[^.]*)?$/, ` (${i++})$1`);
+    used.add(name.toLowerCase());
+    const nb = enc.encode(name), buf = new Uint8Array(await f.blob.arrayBuffer());
+    let crc = -1; for (let j = 0; j < buf.length; j++) crc = CRC_TABLE[(crc ^ buf[j]) & 0xff] ^ (crc >>> 8); crc = (crc ^ -1) >>> 0;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, time, true);
+    h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, buf.length, true); h.setUint32(22, buf.length, true);
+    h.setUint16(26, nb.length, true);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, buf.length, true);
+    c.setUint32(24, buf.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, offset, true);
+    parts.push(h, nb, f.blob); central.push(c, nb);
+    offset += 30 + nb.length + buf.length;
+  }
+  const cdSize = central.reduce((s, x) => s + x.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, list.length, true); e.setUint16(10, list.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, e], { type: 'application/zip' });
+}
+
+// ---------- viewer ----------
+function openViewer(f) {
+  const k = kind(f);
+  $('#vmedia').innerHTML = k === 'image' ? `<img src="${f.url}" alt="">`
+    : k === 'video' ? `<video src="${f.url}" controls playsinline autoplay></video>` : `<div style="color:#fff;font-size:40px">📄</div>`;
+  $('#vbtns').innerHTML = `<button class="btn" id="vsave">Save</button>`;
+  $('#vsave').onclick = () => save([f]);
+  $('#viewer').classList.add('open');
+}
+function closeViewer() { $('#viewer').classList.remove('open'); $('#vmedia').innerHTML = ''; }
+$('#vclose').onclick = closeViewer;
+$('#viewer').onclick = e => { if (e.target.id === 'viewer') closeViewer(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
+
+window.addEventListener('beforeunload', e => { if (sending || incoming.size) { e.preventDefault(); e.returnValue = ''; } });
+
+if (typeof Peer === 'undefined') toast('Could not load — check your internet connection');
+else route();
+</script>
+</body>
+</html>
