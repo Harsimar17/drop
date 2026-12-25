@@ -1,4 +1,6 @@
-# Drop — send photos & videos device to device
+# Drop — send any file device to device
+
+**Try it: https://harsimar17.github.io/drop/**
 
 A single web page that sends photos and videos straight between devices (laptop ↔ iPhone ↔ anyone),
 over any Wi-Fi or mobile data. Files travel directly between the two devices over an encrypted
